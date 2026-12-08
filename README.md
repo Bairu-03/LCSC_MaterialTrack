@@ -1,6 +1,6 @@
 # Material Track
 
-一个主要面向立创商城小包元件的 Android 物料扫码入库与库存管理工具。用手机摄像头扫描物料小包上的二维码，自动解析元件信息并存入本地库存，支持多库存隔离、余量变动、记录查询与局域网共享。
+一个主要面向立创商城小包元件的轻量级物料扫码入库与库存管理工具。用手机摄像头扫描物料小包上的二维码，自动解析元件信息并存入本地库存，支持多库存隔离、余量变动、记录查询与局域网共享。
 
 ## 功能一览
 
@@ -15,13 +15,7 @@
 
 ## 界面截图
 
-<img src="./img/img1.jpg" alt="界面截图" width="300">
-<img src="./img/img2.jpg" alt="界面截图" width="300">
-<img src="./img/img7.jpg" alt="界面截图" width="300">
-<img src="./img/img3.jpg" alt="界面截图" width="300">
-<img src="./img/img4.jpg" alt="界面截图" width="300">
-<img src="./img/img5.jpg" alt="界面截图" width="300">
-<img src="./img/img6.jpg" alt="界面截图" width="300">
+<img src="./img/img1.jpg" alt="界面截图" width="200"> <img src="./img/img2.jpg" alt="界面截图" width="200"> <img src="./img/img7.jpg" alt="界面截图" width="200"> <img src="./img/img3.jpg" alt="界面截图" width="200"> <img src="./img/img4.jpg" alt="界面截图" width="200"> <img src="./img/img5.jpg" alt="界面截图" width="200"> <img src="./img/img6.jpg" alt="界面截图" width="200">
 
 ## 二维码格式
 
