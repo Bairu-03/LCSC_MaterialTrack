@@ -1,0 +1,97 @@
+<resources>
+    <string name="app_name">Material Track</string>
+
+    <string name="scan_hint">将二维码放入框内，自动识别</string>
+    <string name="flashlight_on">打开手电筒</string>
+    <string name="flashlight_off">关闭手电筒</string>
+    <string name="camera_close">关闭相机</string>
+    <string name="camera_open">开启相机</string>
+    <string name="camera_permission_denied">需要相机权限才能扫码</string>
+    <string name="grant_permission">开启相机</string>
+    <string name="camera_error">相机启动失败，请检查设备相机是否可用</string>
+
+    <string name="mode_add_stock">新增元件</string>
+    <string name="mode_adjust_stock">库存变动</string>
+
+    <string name="history_title">识别记录</string>
+    <string name="open_records">查看库存</string>
+    <string name="history_empty">还没有识别记录</string>
+    <string name="history_meta">入库数量 %1$d · 余量 %2$d · %3$s</string>
+    <string name="duplicate_hint">元件已存在：%1$s</string>
+    <string name="no_stock_hint">库存中无匹配元件：%1$s</string>
+    <string name="entry_invalid">格式不符</string>
+    <string name="entry_save_failed">保存失败</string>
+
+    <string name="records_title">库存</string>
+    <string name="records_title_count">库存（%1$d）</string>
+    <string name="records_empty">还没有库存</string>
+    <string name="record_meta">入库数量 %1$d · 余量 %2$d · PDI %3$s</string>
+    <string name="back">返回</string>
+    <string name="delete">删除</string>
+    <string name="cancel">取消</string>
+    <string name="delete_record">删除记录</string>
+    <string name="delete_confirm_title">删除记录</string>
+    <string name="delete_confirm_message">确定删除 %1$s 这条记录？删除后再次扫描该二维码会重新录入。</string>
+
+    <string name="edit">编辑</string>
+    <string name="done">完成</string>
+    <string name="select_all">全选</string>
+    <string name="deselect_all">取消全选</string>
+    <string name="invert_selection">反选</string>
+    <string name="clear_selection">清除选择</string>
+    <string name="delete_empty">删除无余量元件</string>
+    <string name="delete_empty_confirm">确定删除所有余量为 0 的元件记录？</string>
+    <string name="delete_empty_none">没有余量为 0 的元件记录</string>
+    <string name="delete_empty_result">已删除 %1$d 条无余量记录</string>
+    <string name="batch_delete_empty">请先选择要删除的记录</string>
+    <string name="batch_delete_confirm_message">确定删除选中的 %1$d 条记录？删除后再次扫描这些二维码会重新录入。</string>
+
+    <string name="import_json">导入JSON</string>
+    <string name="import_json_result">导入完成：新增 %1$d 条，跳过 %2$d 条</string>
+    <string name="import_json_failed">导入失败：文件格式无效</string>
+    <string name="import_json_empty">没有可导入的有效记录</string>
+
+    <string name="default_inventory_name">库存1</string>
+    <string name="confirm">确定</string>
+    <string name="inventory_manage">库存管理</string>
+    <string name="manage_inventory">管理库存</string>
+    <string name="inventory_switch_title">切换库存</string>
+    <string name="add_inventory">新增库存</string>
+    <string name="rename_inventory">重命名</string>
+    <string name="inventory_name_hint">请输入库存名称</string>
+    <string name="inventory_name_empty">库存名称不能为空</string>
+    <string name="inventory_name_duplicate">该名称已存在</string>
+    <string name="inventory_count">%1$d 条记录</string>
+    <string name="inventory_current">当前</string>
+    <string name="inventory_delete_last">至少需要保留一个库存</string>
+    <string name="inventory_delete_confirm">确定删除库存“%1$s”吗？该库存下的所有记录将被清除，无法恢复。</string>
+
+    <string name="manual_add">手动添加</string>
+    <string name="field_on">订单号</string>
+    <string name="field_pc">C编码</string>
+    <string name="field_pm">元件名</string>
+    <string name="field_qty">数量</string>
+    <string name="field_pdi_auto">PDI（自动生成）</string>
+    <string name="manual_add_on_hint">选填</string>
+    <string name="manual_add_required">请填写元件名</string>
+    <string name="manual_add_qty_invalid">数量需为大于 0 的整数</string>
+    <string name="manual_add_failed">手动添加失败，请重试</string>
+
+    <string name="adjust_title">库存变动</string>
+    <string name="modify_stock">修改库存</string>
+    <string name="adjust_add">增加</string>
+    <string name="adjust_reduce">减少</string>
+    <string name="adjust_confirm">确定</string>
+    <string name="adjust_input_hint">请输入数量</string>
+    <string name="adjust_invalid">请输入大于 0 的数字</string>
+    <string name="adjust_negative">减少的数量不能超过当前余量（%1$d）</string>
+    <string name="adjust_toast">库存已更新：%1$s 余量 %2$d</string>
+    <string name="adjust_current_hand">当前余量：%1$d</string>
+
+    <string name="share_off">局域网共享：关（点击开启）</string>
+    <string name="share_unavailable">未连接 Wi-Fi，无法开启共享</string>
+    <string name="share_url_line">局域网共享：%1$s</string>
+    <string name="search_hint">搜索…</string>
+    <string name="records_title_search">搜索结果（%1$d）</string>
+    <string name="records_search_empty">没有匹配的元件</string>
+</resources>

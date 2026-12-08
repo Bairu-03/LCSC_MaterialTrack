@@ -1,0 +1,16 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <!-- 相机本体：半透明白色填充，便于白色斜杠在其上清晰可见 -->
+    <path
+        android:fillColor="#80FFFFFF"
+        android:pathData="M9,2L7.17,4H4C2.9,4 2,4.9 2,6V18C2,19.1 2.9,20 4,20H20C21.1,20 22,19.1 22,18V6C22,4.9 21.1,4 20,4H16.83L15,2H9ZM12,17C9.24,17 7,14.76 7,12S9.24,7 12,7S17,9.24 17,12S14.76,17 12,17Z" />
+    <!-- 关闭标识：白色斜杠覆盖在相机上 -->
+    <path
+        android:strokeColor="@android:color/white"
+        android:strokeWidth="2.5"
+        android:strokeLineCap="round"
+        android:pathData="M3.5,3.5 L20.5,20.5" />
+</vector>
