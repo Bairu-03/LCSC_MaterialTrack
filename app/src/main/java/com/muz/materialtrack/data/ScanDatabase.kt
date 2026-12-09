@@ -144,6 +144,15 @@ class ScanDatabase private constructor(context: Context, dbName: String) :
         return get(id)
     }
 
+    /** 直接把一条记录的余量设置为指定值，负数截断到 0。 */
+    fun setOnHand(id: Long, value: Int): ScanRecord? {
+        writableDatabase.execSQL(
+            "UPDATE $TABLE_NAME SET on_hand = ? WHERE _id = ?",
+            arrayOf<Any?>(value.coerceAtLeast(0).toLong(), id)
+        )
+        return get(id)
+    }
+
     fun get(id: Long): ScanRecord? {
         readableDatabase.rawQuery(
             "SELECT * FROM $TABLE_NAME WHERE _id = ?",

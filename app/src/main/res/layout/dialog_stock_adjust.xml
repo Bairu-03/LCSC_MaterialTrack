@@ -54,6 +54,13 @@
             android:layout_height="wrap_content"
             android:layout_marginStart="16dp"
             android:text="@string/adjust_reduce" />
+
+        <RadioButton
+            android:id="@+id/modeSet"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="16dp"
+            android:text="@string/adjust_set" />
     </RadioGroup>
 
     <EditText

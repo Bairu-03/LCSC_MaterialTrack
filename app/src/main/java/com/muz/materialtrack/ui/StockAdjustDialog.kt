@@ -12,7 +12,7 @@ import com.google.android.material.dialog.MaterialAlertDialogBuilder
 
 /**
  * 库存变动弹窗：展示当前元件的 pm / pc / 余量，
- * 让用户选择"增加"或"减少"并输入一个正整数。
+ * 让用户选择"增加"、"减少"或"指定数量"并输入一个非负整数。
  *
  * @param onDismiss 弹窗关闭后回调（无论确认还是取消），上层可用来恢复扫码等。
  */
@@ -20,9 +20,11 @@ class StockAdjustDialog(
     private val context: Context,
     private val record: ScanRecord,
     private val prefillAdjustment: Int? = null,
-    private val onConfirm: (delta: Int) -> Unit,
+    private val onConfirm: (mode: AdjustMode, amount: Int) -> Unit,
     private val onDismiss: () -> Unit = {}
 ) {
+    enum class AdjustMode { ADD, REDUCE, SET }
+
     fun show() {
         val inflater = LayoutInflater.from(context)
         val binding = DialogStockAdjustBinding.inflate(inflater)
@@ -51,17 +53,24 @@ class StockAdjustDialog(
             dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
                 val raw = binding.input.text?.toString()?.trim().orEmpty()
                 val amount = raw.toIntOrNull()
-                if (amount == null || amount <= 0) {
-                    binding.input.error = context.getString(R.string.adjust_invalid)
+                val mode = when {
+                    binding.modeAdd.isChecked -> AdjustMode.ADD
+                    binding.modeSet.isChecked -> AdjustMode.SET
+                    else -> AdjustMode.REDUCE
+                }
+                if (amount == null || amount < 0 || (mode != AdjustMode.SET && amount == 0)) {
+                    binding.input.error = context.getString(
+                        if (mode == AdjustMode.SET) R.string.adjust_invalid_set
+                        else R.string.adjust_invalid
+                    )
                     return@setOnClickListener
                 }
-                if (binding.modeReduce.isChecked && amount > record.onHand) {
+                if (mode == AdjustMode.REDUCE && amount > record.onHand) {
                     binding.input.error =
                         context.getString(R.string.adjust_negative, record.onHand)
                     return@setOnClickListener
                 }
-                val delta = if (binding.modeAdd.isChecked) amount else -amount
-                onConfirm(delta)
+                onConfirm(mode, amount)
                 dialog.dismiss()
             }
             binding.input.post {

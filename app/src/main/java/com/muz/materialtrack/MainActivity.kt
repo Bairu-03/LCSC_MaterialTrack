@@ -615,9 +615,14 @@ class MainActivity : AppCompatActivity() {
         StockAdjustDialog(
             context = this,
             record = record,
-            onConfirm = { delta ->
+            onConfirm = { mode, amount ->
                 ScanDatabase.ioExecutor.execute {
-                    val updated = ScanDatabase.current(this).adjustOnHand(record.id, delta)
+                    val db = ScanDatabase.current(this)
+                    val updated = when (mode) {
+                        StockAdjustDialog.AdjustMode.SET -> db.setOnHand(record.id, amount)
+                        StockAdjustDialog.AdjustMode.ADD -> db.adjustOnHand(record.id, amount)
+                        StockAdjustDialog.AdjustMode.REDUCE -> db.adjustOnHand(record.id, -amount)
+                    }
                     runOnUiThread {
                         if (updated != null) {
                             Toast.makeText(
@@ -625,7 +630,7 @@ class MainActivity : AppCompatActivity() {
                                 getString(R.string.adjust_toast, updated.pm, updated.onHand),
                                 Toast.LENGTH_SHORT
                             ).show()
-                            addHistoryEntry(updated.toAdjustHistoryEntry(delta))
+                            addHistoryEntry(updated.toAdjustHistoryEntry(mode, amount))
                         } else {
                             Toast.makeText(
                                 this, getString(R.string.entry_save_failed), Toast.LENGTH_SHORT
@@ -649,12 +654,21 @@ class MainActivity : AppCompatActivity() {
         type = HistoryEntryType.SUCCESS
     )
 
-    private fun ScanRecord.toAdjustHistoryEntry(delta: Int): HistoryEntry {
-        val sign = if (delta >= 0) "+" else ""
-        val changeText = if (delta >= 0) getString(R.string.adjust_add) else getString(R.string.adjust_reduce)
+    private fun ScanRecord.toAdjustHistoryEntry(
+        mode: StockAdjustDialog.AdjustMode,
+        amount: Int
+    ): HistoryEntry {
+        val changeText = when (mode) {
+            StockAdjustDialog.AdjustMode.ADD ->
+                "${getString(R.string.adjust_add)} +$amount"
+            StockAdjustDialog.AdjustMode.REDUCE ->
+                "${getString(R.string.adjust_reduce)} -$amount"
+            StockAdjustDialog.AdjustMode.SET ->
+                "${getString(R.string.adjust_set)} $amount"
+        }
         return HistoryEntry(
             title = pm,
-            detail = "$pc · $changeText ${sign}${kotlin.math.abs(delta)}",
+            detail = "$pc · $changeText",
             meta = getString(R.string.history_meta, qty, onHand, timeFormat.format(Date())),
             type = HistoryEntryType.SUCCESS
         )

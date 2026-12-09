@@ -81,9 +81,11 @@
     <string name="modify_stock">修改库存</string>
     <string name="adjust_add">增加</string>
     <string name="adjust_reduce">减少</string>
+    <string name="adjust_set">指定数量</string>
     <string name="adjust_confirm">确定</string>
     <string name="adjust_input_hint">请输入数量</string>
     <string name="adjust_invalid">请输入大于 0 的数字</string>
+    <string name="adjust_invalid_set">请输入大于等于 0 的数字</string>
     <string name="adjust_negative">减少的数量不能超过当前余量（%1$d）</string>
     <string name="adjust_toast">库存已更新：%1$s 余量 %2$d</string>
     <string name="adjust_current_hand">当前余量：%1$d</string>

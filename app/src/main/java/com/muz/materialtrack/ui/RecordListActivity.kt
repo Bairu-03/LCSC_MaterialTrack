@@ -256,9 +256,14 @@ class RecordListActivity : AppCompatActivity() {
         StockAdjustDialog(
             context = this,
             record = record,
-            onConfirm = { delta: Int ->
+            onConfirm = { mode: StockAdjustDialog.AdjustMode, amount: Int ->
                 ScanDatabase.ioExecutor.execute {
-                    val updated = ScanDatabase.current(this).adjustOnHand(record.id, delta)
+                    val db = ScanDatabase.current(this)
+                    val updated = when (mode) {
+                        StockAdjustDialog.AdjustMode.SET -> db.setOnHand(record.id, amount)
+                        StockAdjustDialog.AdjustMode.ADD -> db.adjustOnHand(record.id, amount)
+                        StockAdjustDialog.AdjustMode.REDUCE -> db.adjustOnHand(record.id, -amount)
+                    }
                     runOnUiThread {
                         if (updated != null) {
                             Toast.makeText(
