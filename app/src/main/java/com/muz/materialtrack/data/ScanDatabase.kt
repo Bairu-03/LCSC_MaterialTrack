@@ -153,6 +153,15 @@ class ScanDatabase private constructor(context: Context, dbName: String) :
         return get(id)
     }
 
+    /** 更新一条记录的元件信息（on / pc / pm / qty），pdi 与余量保持不变。 */
+    fun updateFields(id: Long, on: String, pc: String, pm: String, qty: Int): ScanRecord? {
+        writableDatabase.execSQL(
+            "UPDATE $TABLE_NAME SET \"on\" = ?, pc = ?, pm = ?, qty = ? WHERE _id = ?",
+            arrayOf<Any?>(on, pc, pm, qty.toLong(), id)
+        )
+        return get(id)
+    }
+
     fun get(id: Long): ScanRecord? {
         readableDatabase.rawQuery(
             "SELECT * FROM $TABLE_NAME WHERE _id = ?",

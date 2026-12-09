@@ -9,6 +9,7 @@ import android.view.View
 import android.widget.Toast
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
@@ -19,6 +20,7 @@ import com.muz.materialtrack.data.ScanDatabase
 import com.muz.materialtrack.data.ScanHttpServer
 import com.muz.materialtrack.data.ScanRecord
 import com.muz.materialtrack.databinding.ActivityRecordsBinding
+import com.muz.materialtrack.databinding.DialogManualAddBinding
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import org.json.JSONArray
 import java.nio.charset.StandardCharsets
@@ -54,7 +56,7 @@ class RecordListActivity : AppCompatActivity() {
 
         binding.backButton.setOnClickListener { finish() }
         adapter = RecordAdapter(
-            onModify = { record -> openAdjustDialog(record) },
+            onModify = { record -> showModifyMenu(record) },
             onDelete = { record -> confirmDelete(record) },
             onSelectionChanged = { updateEditUi() }
         )
@@ -249,6 +251,71 @@ class RecordListActivity : AppCompatActivity() {
                 Log.e(TAG, "删除扫码记录失败", e)
             }
             runOnUiThread { loadRecords() }
+        }
+    }
+
+    /** 点击修改图标后先让用户选择要执行的功能。 */
+    private fun showModifyMenu(record: ScanRecord) {
+        MaterialAlertDialogBuilder(this)
+            .setItems(
+                arrayOf(getString(R.string.edit_record), getString(R.string.adjust_title))
+            ) { _, which ->
+                when (which) {
+                    0 -> showEditRecordDialog(record)
+                    else -> openAdjustDialog(record)
+                }
+            }
+            .show()
+    }
+
+    /** 编辑元件信息：复用手动添加的表单，PDI 只读，余量保持不变。 */
+    private fun showEditRecordDialog(record: ScanRecord) {
+        val form = DialogManualAddBinding.inflate(layoutInflater)
+        form.labelPdi.setText(R.string.field_pdi_readonly)
+        form.inputPc.setText(record.pc)
+        form.inputPm.setText(record.pm)
+        form.inputQty.setText(record.qty.toString())
+        form.inputOn.setText(record.on)
+        form.inputPdi.setText(record.pdi.ifBlank { "-" })
+
+        val dialog = MaterialAlertDialogBuilder(this)
+            .setTitle(R.string.edit_record)
+            .setView(form.root)
+            .setNegativeButton(R.string.cancel, null)
+            .setPositiveButton(R.string.confirm, null)
+            .create()
+        dialog.show()
+        // 覆盖确定按钮：校验不通过时不关闭弹窗
+        dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+            val on = form.inputOn.text?.toString().orEmpty().trim()
+            val pc = form.inputPc.text?.toString().orEmpty().trim()
+            val pm = form.inputPm.text?.toString().orEmpty().trim()
+            val qty = form.inputQty.text?.toString().orEmpty().trim().toIntOrNull()
+            if (pm.isEmpty()) {
+                Toast.makeText(this, R.string.manual_add_required, Toast.LENGTH_SHORT).show()
+                return@setOnClickListener
+            }
+            if (qty == null || qty <= 0) {
+                Toast.makeText(this, R.string.manual_add_qty_invalid, Toast.LENGTH_SHORT).show()
+                return@setOnClickListener
+            }
+            dialog.dismiss()
+            ScanDatabase.ioExecutor.execute {
+                val updated = try {
+                    ScanDatabase.current(this).updateFields(record.id, on, pc, pm, qty)
+                } catch (e: Exception) {
+                    Log.e(TAG, "编辑元件信息失败", e)
+                    null
+                }
+                runOnUiThread {
+                    if (updated != null) {
+                        Toast.makeText(this, R.string.edit_record_saved, Toast.LENGTH_SHORT).show()
+                        loadRecords()
+                    } else {
+                        Toast.makeText(this, R.string.entry_save_failed, Toast.LENGTH_SHORT).show()
+                    }
+                }
+            }
         }
     }
 

@@ -72,6 +72,9 @@
     <string name="field_pm">元件名</string>
     <string name="field_qty">数量</string>
     <string name="field_pdi_auto">PDI（自动生成）</string>
+    <string name="field_pdi_readonly">PDI（不可修改）</string>
+    <string name="edit_record">编辑元件信息</string>
+    <string name="edit_record_saved">元件信息已更新</string>
     <string name="manual_add_on_hint">选填</string>
     <string name="manual_add_required">请填写元件名</string>
     <string name="manual_add_qty_invalid">数量需为大于 0 的整数</string>
