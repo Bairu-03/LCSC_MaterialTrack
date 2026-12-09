@@ -97,6 +97,7 @@
     <string name="share_unavailable">未连接 Wi-Fi，无法开启共享</string>
     <string name="share_url_line">局域网共享：%1$s</string>
     <string name="search_hint">搜索…</string>
+    <string name="search_clear">清空搜索</string>
     <string name="records_title_search">搜索结果（%1$d）</string>
     <string name="records_search_empty">没有匹配的元件</string>
 </resources>

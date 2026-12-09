@@ -63,10 +63,13 @@ class RecordListActivity : AppCompatActivity() {
         binding.recordsList.layoutManager = LinearLayoutManager(this)
         binding.recordsList.adapter = adapter
 
-        binding.searchInput.doAfterTextChanged {
+        binding.searchInput.doAfterTextChanged { text ->
+            binding.searchClearButton.visibility =
+                if (text.isNullOrEmpty()) View.GONE else View.VISIBLE
             searchHandler.removeCallbacks(searchRunnable)
             searchHandler.postDelayed(searchRunnable, 250)
         }
+        binding.searchClearButton.setOnClickListener { binding.searchInput.setText("") }
 
         binding.editButton.setOnClickListener {
             if (editing) exitEditMode() else enterEditMode()

@@ -178,23 +178,40 @@
             android:textSize="14sp" />
     </LinearLayout>
 
-    <EditText
-        android:id="@+id/searchInput"
+    <FrameLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:layout_marginStart="14dp"
-        android:layout_marginEnd="14dp"
-        android:backgroundTint="?attr/colorPrimary"
-        android:drawableStart="@android:drawable/ic_menu_search"
-        android:drawablePadding="8dp"
-        android:hint="@string/search_hint"
-        android:imeOptions="actionSearch"
-        android:importantForAutofill="no"
-        android:inputType="text"
-        android:maxLines="1"
-        android:paddingTop="8dp"
-        android:paddingBottom="8dp"
-        android:textSize="14sp" />
+        android:layout_marginEnd="14dp">
+
+        <EditText
+            android:id="@+id/searchInput"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:backgroundTint="?attr/colorPrimary"
+            android:drawableStart="@android:drawable/ic_menu_search"
+            android:drawablePadding="8dp"
+            android:hint="@string/search_hint"
+            android:imeOptions="actionSearch"
+            android:importantForAutofill="no"
+            android:inputType="text"
+            android:maxLines="1"
+            android:paddingTop="8dp"
+            android:paddingEnd="40dp"
+            android:paddingBottom="8dp"
+            android:textSize="14sp" />
+
+        <ImageButton
+            android:id="@+id/searchClearButton"
+            android:layout_width="40dp"
+            android:layout_height="40dp"
+            android:layout_gravity="end|center_vertical"
+            android:background="?attr/selectableItemBackgroundBorderless"
+            android:contentDescription="@string/search_clear"
+            android:src="@drawable/ic_clear"
+            android:tint="?attr/colorOnSurfaceVariant"
+            android:visibility="gone" />
+    </FrameLayout>
 
     <FrameLayout
         android:layout_width="match_parent"
