@@ -1,6 +1,9 @@
 package com.muz.materialtrack.ui
 
+import android.content.Intent
 import android.graphics.Color
+import android.graphics.Paint
+import android.net.Uri
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
@@ -101,12 +104,26 @@ class RecordAdapter(
         ) {
             val context = binding.root.context
             binding.pm.text = record.pm
-            binding.pc.text = record.pc
+            binding.pc.text = record.pc.ifBlank { "-" }
             binding.meta.text = context.getString(
                 R.string.record_meta, record.qty, record.onHand,
                 record.pdi.ifBlank { "-" }
             )
             binding.time.text = timeFormat.format(Date(record.scannedAt))
+            binding.order.text = record.on
+            binding.order.visibility = if (record.on.isBlank()) View.GONE else View.VISIBLE
+
+            // C 编码作为链接，点击后跳转立创商城对应搜索页
+            binding.pc.paintFlags = if (record.pc.isBlank()) {
+                binding.pc.paintFlags and Paint.UNDERLINE_TEXT_FLAG.inv()
+            } else {
+                binding.pc.paintFlags or Paint.UNDERLINE_TEXT_FLAG
+            }
+            binding.pc.setOnClickListener {
+                if (record.pc.isBlank()) return@setOnClickListener
+                val url = "https://so.szlcsc.com/global.html?k=${Uri.encode(record.pc)}"
+                context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+            }
 
             binding.checkBox.visibility = if (editing) View.VISIBLE else View.GONE
             binding.checkBox.isChecked = selected

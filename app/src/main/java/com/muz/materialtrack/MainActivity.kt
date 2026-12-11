@@ -545,8 +545,9 @@ class MainActivity : AppCompatActivity() {
 
         // 新增元件模式：和之前一样，重复码只提示
         ScanDatabase.ioExecutor.execute {
+            val db = ScanDatabase.current(this)
             val result = try {
-                if (ScanDatabase.current(this).insertIfAbsent(record)) {
+                if (db.insertIfAbsent(record)) {
                     SaveResult.INSERTED
                 } else {
                     SaveResult.DUPLICATE
@@ -555,7 +556,14 @@ class MainActivity : AppCompatActivity() {
                 Log.e(TAG, "保存扫码记录失败", e)
                 SaveResult.FAILED
             }
-            runOnUiThread { showSaveResult(record, result) }
+            // 重复提示使用数据库中已有记录的元件名；保留当前 raw 以维持移出画面后的消失逻辑
+            val displayRecord = if (result == SaveResult.DUPLICATE) {
+                val existing = db.findByPdi(record.pdi)
+                if (existing != null) record.copy(pm = existing.pm) else record
+            } else {
+                record
+            }
+            runOnUiThread { showSaveResult(displayRecord, result) }
         }
     }
 
