@@ -100,4 +100,15 @@
     <string name="search_clear">清空搜索</string>
     <string name="records_title_search">搜索结果（%1$d）</string>
     <string name="records_search_empty">没有匹配的元件</string>
+
+    <string name="about">关于</string>
+    <string name="about_title">关于</string>
+    <string name="about_version">版本 %1$s</string>
+    <string name="about_description">元器件库存管理工具，扫码自动入库，多库存支持。</string>
+    <string name="about_repositories">开源仓库</string>
+    <string name="about_github">GitHub</string>
+    <string name="about_gitee">Gitee</string>
+    <string name="about_github_url">https://github.com/Bairu-03/LCSC_MaterialTrack/releases</string>
+    <string name="about_gitee_url">https://gitee.com/Bairu-03/LCSC_MaterialTrack/releases</string>
+    <string name="about_copyright">© 2026 Bairu · MIT License · v%1$s</string>
 </resources>

@@ -38,6 +38,7 @@ import com.muz.materialtrack.data.ScanRecord
 import com.muz.materialtrack.databinding.ActivityMainBinding
 import com.muz.materialtrack.databinding.DialogManualAddBinding
 import com.muz.materialtrack.scan.BarcodeAnalyzer
+import com.muz.materialtrack.ui.AboutActivity
 import com.muz.materialtrack.ui.HistoryAdapter
 import com.muz.materialtrack.ui.HistoryEntry
 import com.muz.materialtrack.ui.HistoryEntryType
@@ -137,6 +138,9 @@ class MainActivity : AppCompatActivity() {
         binding.historyList.adapter = historyAdapter
         binding.openRecordsButton.setOnClickListener {
             startActivity(Intent(this, RecordListActivity::class.java))
+        }
+        binding.aboutButton.setOnClickListener {
+            startActivity(Intent(this, AboutActivity::class.java))
         }
         binding.torchButton.setOnClickListener {
             camera?.cameraControl?.enableTorch(!torchOn)

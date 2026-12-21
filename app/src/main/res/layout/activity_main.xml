@@ -227,6 +227,16 @@
                 android:text="@string/open_records"
                 android:textColor="?attr/colorPrimary"
                 android:textSize="14sp" />
+
+            <TextView
+                android:id="@+id/aboutButton"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:background="?attr/selectableItemBackground"
+                android:padding="8dp"
+                android:text="@string/about"
+                android:textColor="?attr/colorPrimary"
+                android:textSize="14sp" />
         </LinearLayout>
 
         <View
