@@ -46,10 +46,10 @@
     <string name="batch_delete_empty">请先选择要删除的记录</string>
     <string name="batch_delete_confirm_message">确定删除选中的 %1$d 条记录？删除后再次扫描这些二维码会重新录入。</string>
 
-    <string name="import_json">导入JSON</string>
-    <string name="import_json_result">导入完成：新增 %1$d 条，跳过 %2$d 条</string>
-    <string name="import_json_failed">导入失败：文件格式无效</string>
-    <string name="import_json_empty">没有可导入的有效记录</string>
+    <string name="import_data">导入</string>
+    <string name="import_result">导入完成：新增 %1$d 条，跳过 %2$d 条</string>
+    <string name="import_failed">导入失败：文件格式无效</string>
+    <string name="import_empty">没有可导入的有效记录</string>
 
     <string name="default_inventory_name">库存1</string>
     <string name="confirm">确定</string>
@@ -95,7 +95,7 @@
 
     <string name="share_off">局域网共享：关（点击开启）</string>
     <string name="share_unavailable">未连接 Wi-Fi，无法开启共享</string>
-    <string name="share_url_line">局域网共享：%1$s</string>
+    <string name="share_url_line">局域网共享：%1$s\n访问密码：%2$s</string>
     <string name="search_hint">搜索…</string>
     <string name="search_clear">清空搜索</string>
     <string name="records_title_search">搜索结果（%1$d）</string>

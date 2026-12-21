@@ -8,8 +8,11 @@ import java.net.Inet4Address
 import java.net.InetSocketAddress
 import java.net.NetworkInterface
 import java.net.ServerSocket
+import java.net.URLEncoder
 import java.nio.charset.StandardCharsets
+import java.security.SecureRandom
 import java.text.SimpleDateFormat
+import java.util.Base64
 import java.util.Date
 import java.util.Locale
 
@@ -22,6 +25,11 @@ object ScanHttpServer {
     /** 服务地址，null 表示未启动（例如没有连接 Wi-Fi）。 */
     @Volatile
     var url: String? = null
+        private set
+
+    /** 访问令牌，null 表示服务未启动。HTTP Basic Auth 的密码字段。 */
+    @Volatile
+    var token: String? = null
         private set
 
     @Volatile
@@ -50,11 +58,12 @@ object ScanHttpServer {
         appContext = context.applicationContext
         serverSocket = socket
         url = "http://$ip:${socket.localPort}"
+        token = generateToken()
         Thread({ acceptLoop(socket) }, "ScanHttpServer").apply {
             isDaemon = true
             start()
         }
-        Log.i(TAG, "HTTP 服务已启动：$url")
+        Log.i(TAG, "HTTP 服务已启动：$url  token=${token}")
     }
 
     fun stop() {
@@ -62,6 +71,14 @@ object ScanHttpServer {
         serverSocket = null
         appContext = null
         url = null
+        token = null
+    }
+
+    /** 生成 6 字符十六进制令牌（24 bit），作为浏览器弹窗的密码。 */
+    private fun generateToken(): String {
+        val bytes = ByteArray(3)
+        SecureRandom().nextBytes(bytes)
+        return bytes.joinToString("") { "%02x".format(it) }
     }
 
     private fun acceptLoop(socket: ServerSocket) {
@@ -81,12 +98,32 @@ object ScanHttpServer {
 
     private fun handleClient(client: java.net.Socket) {
         client.soTimeout = 5_000
-        val requestLine = client.getInputStream()
-            .bufferedReader(StandardCharsets.UTF_8)
-            .readLine() ?: return
+        val reader = client.getInputStream().bufferedReader(StandardCharsets.UTF_8)
+        val requestLine = reader.readLine() ?: return
         val path = requestLine.split(' ').getOrNull(1)?.substringBefore('?') ?: "/"
-        val context = appContext ?: return
+        val headers = mutableMapOf<String, String>()
+        while (true) {
+            val line = reader.readLine() ?: break
+            if (line.isEmpty()) break
+            val idx = line.indexOf(':')
+            if (idx > 0) {
+                headers[line.substring(0, idx).trim().lowercase()] =
+                    line.substring(idx + 1).trim()
+            }
+        }
         val output = client.getOutputStream()
+
+        // HTTP Basic Auth 校验：浏览器原生弹窗，令牌作为密码
+        if (!isAuthorized(headers["authorization"])) {
+            writeResponse(
+                output, "401 Unauthorized", "text/plain; charset=utf-8",
+                "未授权".toByteArray(StandardCharsets.UTF_8),
+                "WWW-Authenticate: Basic realm=\"MaterialTrack\"\r\n"
+            )
+            return
+        }
+
+        val context = appContext ?: return
 
         when (path) {
             "/" -> {
@@ -124,6 +161,24 @@ object ScanHttpServer {
         }
     }
 
+    /**
+     * 校验 HTTP Basic Auth。只检查密码部分是否匹配当前 token；
+     * 用户名随便填（浏览器弹窗里留空或填任意值都可以）。
+     */
+    private fun isAuthorized(authHeader: String?): Boolean {
+        val expected = token ?: return false
+        if (authHeader == null) return false
+        val parts = authHeader.split(' ', limit = 2)
+        if (parts.size != 2 || !parts[0].equals("Basic", ignoreCase = true)) return false
+        val decoded = try {
+            String(Base64.getDecoder().decode(parts[1]), StandardCharsets.UTF_8)
+        } catch (e: Exception) {
+            return false
+        }
+        val password = decoded.substringAfter(':', missingDelimiterValue = "")
+        return password == expected
+    }
+
     private fun writeResponse(
         output: OutputStream,
         status: String,
@@ -154,7 +209,6 @@ object ScanHttpServer {
     private fun buildHtml(records: List<ScanRecord>): String {
         val sb = StringBuilder(4096)
         sb.append("<!DOCTYPE html><html lang=\"zh-CN\"><head><meta charset=\"utf-8\">")
-        sb.append("<meta http-equiv=\"refresh\" content=\"5\">")
         sb.append("<meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">")
         sb.append("<title>元件库存记录</title>")
         sb.append("<style>")
@@ -166,10 +220,27 @@ object ScanHttpServer {
         sb.append("th{background:#f5f5f5}")
         sb.append("tr:hover td{background:#fafafa}")
         sb.append("a{color:#1a73e8;text-decoration:none;margin-right:12px}")
-        sb.append("</style></head><body>")
+        sb.append("a.refresh-toggle{cursor:pointer}")
+        sb.append("</style>")
+        sb.append("<script>")
+        sb.append("(function(){")
+        sb.append("var k='autoRefresh',on=localStorage.getItem(k)==='1';")
+        sb.append("var timer=null;")
+        sb.append("function apply(){")
+        sb.append("var el=document.getElementById('refreshState');")
+        sb.append("var a=document.getElementById('refreshToggle');")
+        sb.append("if(on){if(timer)clearInterval(timer);timer=setInterval(function(){location.reload()},5000);el.textContent='每5秒自动刷新';a.textContent='关闭';}")
+        sb.append("else{if(timer){clearInterval(timer);timer=null;}el.textContent='已停止自动刷新';a.textContent='开启';}")
+        sb.append("}")
+        sb.append("document.addEventListener('DOMContentLoaded',function(){")
+        sb.append("document.getElementById('refreshToggle').addEventListener('click',function(){on=!on;localStorage.setItem(k,on?'1':'0');apply();});")
+        sb.append("apply();});})();")
+        sb.append("</script>")
+        sb.append("</head><body>")
         sb.append("<h1>元件库存记录</h1>")
         sb.append("<p class=\"meta\">共 ").append(records.size).append(" 条 · 更新于 ")
-            .append(dateFormat.format(Date())).append(" · 每 5 秒自动刷新</p>")
+            .append(dateFormat.format(Date())).append(" · <span id=\"refreshState\">加载中…</span>")
+        sb.append(" · <a class=\"refresh-toggle\" id=\"refreshToggle\" href=\"javascript:;\">切换</a></p>")
         sb.append("<p><a href=\"/records.csv\">下载 CSV</a><a href=\"/records.json\">下载 JSON</a></p>")
         if (records.isEmpty()) {
             sb.append("<p class=\"meta\">还没有已保存的记录</p>")
@@ -179,8 +250,18 @@ object ScanHttpServer {
             sb.append("</tr></thead><tbody>")
             for (record in records) {
                 sb.append("<tr>")
-                for (value in recordValues(record)) {
-                    sb.append("<td>").append(escapeHtml(value)).append("</td>")
+                val values = recordValues(record)
+                for ((i, value) in values.withIndex()) {
+                    sb.append("<td>")
+                    if (i == 1 && value.isNotBlank()) {
+                        val encoded = URLEncoder.encode(value, StandardCharsets.UTF_8.name())
+                        sb.append("<a href=\"https://so.szlcsc.com/global.html?k=")
+                            .append(encoded).append("\" target=\"_blank\">")
+                            .append(escapeHtml(value)).append("</a>")
+                    } else {
+                        sb.append(escapeHtml(value))
+                    }
+                    sb.append("</td>")
                 }
                 sb.append("</tr>")
             }

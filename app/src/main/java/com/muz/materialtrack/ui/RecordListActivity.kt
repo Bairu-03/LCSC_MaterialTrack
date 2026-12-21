@@ -24,6 +24,9 @@ import com.muz.materialtrack.databinding.DialogManualAddBinding
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import org.json.JSONArray
 import java.nio.charset.StandardCharsets
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 
 class RecordListActivity : AppCompatActivity() {
 
@@ -31,11 +34,11 @@ class RecordListActivity : AppCompatActivity() {
     private lateinit var adapter: RecordAdapter
     private var editing = false
 
-    // 导入 JSON 文件选择器，必须在 onStart 之前注册
+    // 导入文件选择器（JSON 或 CSV），必须在 onStart 之前注册
     private val importJsonLauncher = registerForActivityResult(
         ActivityResultContracts.GetContent()
     ) { uri: Uri? ->
-        uri?.let { importJson(it) }
+        uri?.let { importFile(it) }
     }
 
     private val searchHandler = Handler(Looper.getMainLooper())
@@ -84,7 +87,7 @@ class RecordListActivity : AppCompatActivity() {
         binding.invertButton.setOnClickListener { adapter.invertSelection() }
         binding.clearSelectionButton.setOnClickListener { adapter.clearSelection() }
         binding.batchDeleteButton.setOnClickListener { confirmBatchDelete() }
-        binding.importJsonButton.setOnClickListener { importJsonLauncher.launch("application/json") }
+        binding.importJsonButton.setOnClickListener { importJsonLauncher.launch("*/*") }
         binding.deleteEmptyButton.setOnClickListener { confirmDeleteEmpty() }
         binding.shareUrl.setOnClickListener {
             if (ScanHttpServer.url == null) {
@@ -95,19 +98,28 @@ class RecordListActivity : AppCompatActivity() {
             } else {
                 ScanHttpServer.stop()
             }
+            syncKeepScreenOn()
             updateShareUi()
         }
         updateEditUi()
+        syncKeepScreenOn()
     }
 
     override fun onResume() {
         super.onResume()
+        // 根据当前共享状态同步 keepScreenOn flag（Activity 重建或切换后台返回后重新挂 flag）
+        syncKeepScreenOn()
         updateShareUi()
         loadRecords()
     }
 
+    private fun syncKeepScreenOn() {
+        binding.root.keepScreenOn = ScanHttpServer.url != null
+    }
+
     override fun onDestroy() {
         super.onDestroy()
+        binding.root.keepScreenOn = false
         searchHandler.removeCallbacks(searchRunnable)
     }
 
@@ -116,7 +128,7 @@ class RecordListActivity : AppCompatActivity() {
         binding.shareUrl.text = if (url == null) {
             getString(R.string.share_off)
         } else {
-            getString(R.string.share_url_line, url)
+            getString(R.string.share_url_line, url, ScanHttpServer.token.orEmpty())
         }
     }
 
@@ -351,60 +363,44 @@ class RecordListActivity : AppCompatActivity() {
 
     private data class ImportResult(val inserted: Int, val skipped: Int)
 
+    private val csvDateTimeFormat = SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.getDefault())
+
     /**
-     * 从用户选择的 JSON 文件导入记录。与扫码录入一致按 pdi 去重：
-     * pdi 已存在则跳过，不存在则新增（保留导入文件里的 on_hand / scanned_at）。
+     * 导入 JSON 或 CSV 文件。根据文件内容自动判断格式：
+     * - 首字符为 '[' 或 '{' → JSON
+     * - 否则按 CSV 解析（表头对齐 ScanHttpServer 的导出格式）
      */
-    private fun importJson(uri: Uri) {
+    private fun importFile(uri: Uri) {
         ScanDatabase.ioExecutor.execute {
-            val result: ImportResult? = try {
-                val text = contentResolver.openInputStream(uri)?.use {
+            val rawText = try {
+                contentResolver.openInputStream(uri)?.use {
                     it.bufferedReader(StandardCharsets.UTF_8).readText()
                 }.orEmpty()
-                val array = JSONArray(text)
-                var inserted = 0
-                var skipped = 0
-                val db = ScanDatabase.current(this)
-                val now = System.currentTimeMillis()
-                for (i in 0 until array.length()) {
-                    val obj = array.optJSONObject(i) ?: continue
-                    val pdi = obj.optString("pdi").trim()
-                    val qty = obj.optInt("qty", 0)
-                    // pdi 为空或数量非法的条目视为无效，直接忽略
-                    if (pdi.isEmpty() || qty <= 0) continue
-                    val onHand = obj.optInt("on_hand", qty)
-                    val scannedAt = obj.optLong("scanned_at", now).let {
-                        if (it > 0) it else now
-                    }
-                    val record = ScanRecord(
-                        on = obj.optString("on"),
-                        pc = obj.optString("pc"),
-                        pm = obj.optString("pm"),
-                        qty = qty,
-                        pdi = pdi,
-                        raw = "",
-                        scannedAt = scannedAt,
-                        onHand = onHand
-                    )
-                    if (db.insertIfAbsent(record)) inserted++ else skipped++
-                }
-                ImportResult(inserted, skipped)
             } catch (e: Exception) {
-                Log.e(TAG, "导入 JSON 失败", e)
-                null
+                Log.e(TAG, "读取导入文件失败", e)
+                runOnUiThread {
+                    Toast.makeText(this, R.string.import_failed, Toast.LENGTH_SHORT).show()
+                }
+                return@execute
+            }
+            val text = rawText.trimStart('\uFEFF').trim()
+            val result = when {
+                text.isEmpty() -> null
+                text.startsWith('[') || text.startsWith('{') -> importJsonContent(text)
+                else -> importCsvContent(text)
             }
             runOnUiThread {
                 when {
                     result == null -> Toast.makeText(
-                        this, R.string.import_json_failed, Toast.LENGTH_SHORT
+                        this, R.string.import_failed, Toast.LENGTH_SHORT
                     ).show()
                     result.inserted == 0 && result.skipped == 0 -> Toast.makeText(
-                        this, R.string.import_json_empty, Toast.LENGTH_SHORT
+                        this, R.string.import_empty, Toast.LENGTH_SHORT
                     ).show()
                     else -> {
                         Toast.makeText(
                             this,
-                            getString(R.string.import_json_result, result.inserted, result.skipped),
+                            getString(R.string.import_result, result.inserted, result.skipped),
                             Toast.LENGTH_SHORT
                         ).show()
                         if (result.inserted > 0) loadRecords()
@@ -412,6 +408,131 @@ class RecordListActivity : AppCompatActivity() {
                 }
             }
         }
+    }
+
+    /** 从 JSON 字符串导入记录。按 pdi 去重。 */
+    private fun importJsonContent(text: String): ImportResult? {
+        return try {
+            val array = JSONArray(text)
+            var inserted = 0
+            var skipped = 0
+            val db = ScanDatabase.current(this)
+            val now = System.currentTimeMillis()
+            for (i in 0 until array.length()) {
+                val obj = array.optJSONObject(i) ?: continue
+                val pdi = obj.optString("pdi").trim()
+                val qty = obj.optInt("qty", 0)
+                if (pdi.isEmpty() || qty <= 0) continue
+                val onHand = obj.optInt("on_hand", qty)
+                val scannedAt = obj.optLong("scanned_at", now).let {
+                    if (it > 0) it else now
+                }
+                val record = ScanRecord(
+                    on = obj.optString("on"),
+                    pc = obj.optString("pc"),
+                    pm = obj.optString("pm"),
+                    qty = qty,
+                    pdi = pdi,
+                    raw = "",
+                    scannedAt = scannedAt,
+                    onHand = onHand
+                )
+                if (db.insertIfAbsent(record)) inserted++ else skipped++
+            }
+            ImportResult(inserted, skipped)
+        } catch (e: Exception) {
+            Log.e(TAG, "解析 JSON 失败", e)
+            null
+        }
+    }
+
+    /**
+     * 从 CSV 字符串导入记录。表头对齐 ScanHttpServer 的导出：
+     * on,pc,pm,qty,pdi,on_hand,scanned_at
+     * 按 pdi 去重。
+     */
+    private fun importCsvContent(text: String): ImportResult? {
+        return try {
+            val lines = text.split("\r\n", "\n").let {
+                // 去掉末尾的空行
+                if (it.isNotEmpty() && it.last().isBlank()) it.dropLast(1) else it
+            }
+            if (lines.isEmpty()) return null
+            val header = parseCsvLine(lines[0])
+            val expectedHeaders = listOf("on", "pc", "pm", "qty", "pdi", "on_hand", "scanned_at")
+            // 用表头映射字段位置，避免列顺序不一致的问题
+            val index = header.mapIndexed { i, name -> name.trim() to i }.toMap()
+            if (expectedHeaders.none { index.containsKey(it) }) return null
+            val db = ScanDatabase.current(this)
+            val now = System.currentTimeMillis()
+            var inserted = 0
+            var skipped = 0
+            for (line in lines.drop(1)) {
+                if (line.isBlank()) continue
+                val fields = parseCsvLine(line)
+                val pdi = fields.getOrNull(index["pdi"] ?: -1)?.trim().orEmpty()
+                val qtyStr = fields.getOrNull(index["qty"] ?: -1)?.trim()
+                val qty = qtyStr?.toIntOrNull() ?: 0
+                if (pdi.isEmpty() || qty <= 0) continue
+                val onHandStr = fields.getOrNull(index["on_hand"] ?: -1)?.trim()
+                val onHand = onHandStr?.toIntOrNull() ?: qty
+                val scannedAtStr = fields.getOrNull(index["scanned_at"] ?: -1)?.trim()
+                val scannedAt = if (!scannedAtStr.isNullOrEmpty()) {
+                    runCatching { csvDateTimeFormat.parse(scannedAtStr)?.time ?: now }.getOrDefault(now)
+                } else now
+                val record = ScanRecord(
+                    on = fields.getOrNull(index["on"] ?: -1).orEmpty(),
+                    pc = fields.getOrNull(index["pc"] ?: -1).orEmpty(),
+                    pm = fields.getOrNull(index["pm"] ?: -1).orEmpty(),
+                    qty = qty,
+                    pdi = pdi,
+                    raw = "",
+                    scannedAt = scannedAt,
+                    onHand = onHand
+                )
+                if (db.insertIfAbsent(record)) inserted++ else skipped++
+            }
+            ImportResult(inserted, skipped)
+        } catch (e: Exception) {
+            Log.e(TAG, "解析 CSV 失败", e)
+            null
+        }
+    }
+
+    /**
+     * 解析一行 CSV，支持 RFC4180 的双引号转义。
+     * 字段内逗号用双引号包裹，双引号本身用两个双引号表示。
+     */
+    private fun parseCsvLine(line: String): List<String> {
+        val fields = mutableListOf<String>()
+        val current = StringBuilder()
+        var inQuotes = false
+        var i = 0
+        while (i < line.length) {
+            val c = line[i]
+            when {
+                c == '"' -> {
+                    if (inQuotes && i + 1 < line.length && line[i + 1] == '"') {
+                        current.append('"')
+                        i += 2
+                    } else {
+                        inQuotes = !inQuotes
+                        i++
+                    }
+                }
+                c == ',' && !inQuotes -> {
+                    fields.add(current.toString())
+                    current.clear()
+                    i++
+                }
+                else -> {
+                    current.append(c)
+                    i++
+                }
+            }
+        }
+        fields.add(current.toString())
+        return fields
     }
 
     private companion object {
