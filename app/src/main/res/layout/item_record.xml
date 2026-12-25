@@ -47,6 +47,8 @@
             android:textSize="13sp"
             tools:text="C000000" />
 
+        <!-- meta 行：保持原有单行布局，余量仍在左侧。
+             "余量 X" 部分通过 ClickableSpan 响应点击，打开库存变动记录弹窗。 -->
         <TextView
             android:id="@+id/meta"
             android:layout_width="match_parent"
@@ -55,7 +57,7 @@
             android:maxLines="1"
             android:textColor="?attr/colorOnSurfaceVariant"
             android:textSize="12sp"
-            tools:text="qty 100 · 余量 80 · pdi 000000000" />
+            tools:text="入库数量 100 · 余量 80 · PDI 000000000" />
 
         <LinearLayout
             android:layout_width="match_parent"

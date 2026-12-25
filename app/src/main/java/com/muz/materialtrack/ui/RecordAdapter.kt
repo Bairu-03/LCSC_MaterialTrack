@@ -3,7 +3,15 @@ package com.muz.materialtrack.ui
 import android.content.Intent
 import android.graphics.Color
 import android.graphics.Paint
+import android.graphics.Typeface
 import android.net.Uri
+import android.text.SpannableString
+import android.text.Spanned
+import android.text.TextPaint
+import android.text.method.LinkMovementMethod
+import android.text.style.ClickableSpan
+import android.text.style.ForegroundColorSpan
+import android.text.style.StyleSpan
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
@@ -21,7 +29,8 @@ import java.util.Locale
 class RecordAdapter(
     private val onModify: (ScanRecord) -> Unit,
     private val onDelete: (ScanRecord) -> Unit,
-    private val onSelectionChanged: () -> Unit
+    private val onSelectionChanged: () -> Unit,
+    private val onOnHandClick: (ScanRecord) -> Unit = {}
 ) : ListAdapter<ScanRecord, RecordAdapter.ViewHolder>(DIFF) {
 
     private val timeFormat = SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.getDefault())
@@ -79,7 +88,8 @@ class RecordAdapter(
         ViewHolder(
             ItemRecordBinding.inflate(LayoutInflater.from(parent.context), parent, false),
             onModify,
-            onDelete
+            onDelete,
+            onOnHandClick
         )
 
     override fun onBindViewHolder(holder: ViewHolder, position: Int) {
@@ -92,7 +102,8 @@ class RecordAdapter(
     class ViewHolder(
         private val binding: ItemRecordBinding,
         private val onModify: (ScanRecord) -> Unit,
-        private val onDelete: (ScanRecord) -> Unit
+        private val onDelete: (ScanRecord) -> Unit,
+        private val onOnHandClick: (ScanRecord) -> Unit
     ) : RecyclerView.ViewHolder(binding.root) {
 
         fun bind(
@@ -105,10 +116,48 @@ class RecordAdapter(
             val context = binding.root.context
             binding.pm.text = record.pm
             binding.pc.text = record.pc.ifBlank { "-" }
-            binding.meta.text = context.getString(
+
+            // meta 保持原有单行布局：入库数量 X · 余量 Y · PDI Z。
+            // 仅"余量 Y"这段文本通过 ClickableSpan 响应点击，打开库存变动记录弹窗。
+            val metaTemplate = context.getString(
                 R.string.record_meta, record.qty, record.onHand,
                 record.pdi.ifBlank { "-" }
             )
+            val onHandSnippet = context.getString(R.string.stock_on_hand_snippet, record.onHand)
+            val spannable = SpannableString(metaTemplate)
+            val start = metaTemplate.indexOf(onHandSnippet)
+            if (start >= 0) {
+                val end = start + onHandSnippet.length
+                val primaryColor = ContextCompat.getColor(context, R.color.record_on_hand_color)
+                spannable.setSpan(
+                    ForegroundColorSpan(primaryColor),
+                    start, end, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE
+                )
+                spannable.setSpan(
+                    StyleSpan(Typeface.BOLD),
+                    start, end, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE
+                )
+                spannable.setSpan(
+                    object : ClickableSpan() {
+                        override fun onClick(widget: View) {
+                            onOnHandClick(record)
+                        }
+
+                        override fun updateDrawState(ds: TextPaint) {
+                            // 不画下划线，仅通过颜色和加粗提示可点击
+                            ds.color = primaryColor
+                            ds.isUnderlineText = false
+                        }
+                    },
+                    start, end, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE
+                )
+            }
+            binding.meta.text = spannable
+            // LinkMovementMethod 是 ClickableSpan 生效的前提；点击 span 之外的区域仍会冒泡给整行
+            binding.meta.movementMethod = LinkMovementMethod.getInstance()
+            // 去掉默认的高亮背景，避免点击后留下 selection 色
+            binding.meta.highlightColor = Color.TRANSPARENT
+
             binding.time.text = timeFormat.format(Date(record.scannedAt))
             binding.order.text = record.on
             binding.order.visibility = if (record.on.isBlank()) View.GONE else View.VISIBLE

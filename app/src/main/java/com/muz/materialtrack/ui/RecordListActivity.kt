@@ -21,6 +21,7 @@ import com.muz.materialtrack.data.ScanHttpServer
 import com.muz.materialtrack.data.ScanRecord
 import com.muz.materialtrack.databinding.ActivityRecordsBinding
 import com.muz.materialtrack.databinding.DialogManualAddBinding
+import com.muz.materialtrack.databinding.DialogStockHistoryBinding
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import org.json.JSONArray
 import java.nio.charset.StandardCharsets
@@ -61,7 +62,8 @@ class RecordListActivity : AppCompatActivity() {
         adapter = RecordAdapter(
             onModify = { record -> showModifyMenu(record) },
             onDelete = { record -> confirmDelete(record) },
-            onSelectionChanged = { updateEditUi() }
+            onSelectionChanged = { updateEditUi() },
+            onOnHandClick = { record -> showStockHistoryDialog(record) }
         )
         binding.recordsList.layoutManager = LinearLayoutManager(this)
         binding.recordsList.adapter = adapter
@@ -359,6 +361,40 @@ class RecordListActivity : AppCompatActivity() {
                 }
             }
         ).show()
+    }
+
+    /**
+     * 点击余量区域后打开库存变动记录弹窗。
+     * 头部：大字元件名、小字C编码、当前余量；列表：每次变动数量和时间；底部：备注条目（预留）。
+     */
+    private fun showStockHistoryDialog(record: ScanRecord) {
+        val form = DialogStockHistoryBinding.inflate(layoutInflater)
+        form.pm.text = record.pm
+        form.pc.text = record.pc.ifBlank { "-" }
+        form.currentHand.text = getString(R.string.adjust_current_hand, record.onHand)
+        form.historyList.layoutManager = LinearLayoutManager(this)
+        val changeAdapter = StockChangeAdapter()
+        form.historyList.adapter = changeAdapter
+
+        ScanDatabase.ioExecutor.execute {
+            val changes = try {
+                ScanDatabase.current(this).getStockChanges(record.id)
+            } catch (e: Exception) {
+                Log.e(TAG, "读取库存变动记录失败", e)
+                emptyList()
+            }
+            runOnUiThread {
+                changeAdapter.submitList(changes)
+                form.emptyHint.visibility = if (changes.isEmpty()) View.VISIBLE else View.GONE
+                form.historyList.visibility = if (changes.isEmpty()) View.GONE else View.VISIBLE
+            }
+        }
+
+        MaterialAlertDialogBuilder(this)
+            .setTitle(R.string.stock_history_title)
+            .setView(form.root)
+            .setPositiveButton(R.string.cancel, null)
+            .show()
     }
 
     private data class ImportResult(val inserted: Int, val skipped: Int)

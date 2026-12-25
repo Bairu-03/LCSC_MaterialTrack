@@ -16,6 +16,7 @@ import java.util.concurrent.Executors
  *   v1 ：mc/cc/hp 列 + on_hand 缺失
  *   v2 ：删除 mc/cc/hp 列，新增 on_hand 列，新记录的 on_hand == qty
  *   v3 ：去重键由 raw 改为 pdi（pdi 唯一，raw 仅保存原文不再唯一）
+ *   v4 ：新增 stock_changes 表，记录每次库存变动的数量、时间与备注（备注字段预留）
  */
 class ScanDatabase private constructor(context: Context, dbName: String) :
     SQLiteOpenHelper(context.applicationContext, dbName, null, DB_VERSION) {
@@ -23,6 +24,8 @@ class ScanDatabase private constructor(context: Context, dbName: String) :
     override fun onCreate(db: SQLiteDatabase) {
         db.execSQL(CREATE_TABLE_V3)
         db.execSQL("CREATE INDEX idx_${TABLE_NAME}_scanned_at ON $TABLE_NAME (scanned_at DESC)")
+        db.execSQL(CREATE_TABLE_STOCK_CHANGES)
+        db.execSQL("CREATE INDEX idx_${STOCK_CHANGES_TABLE}_record_id ON $STOCK_CHANGES_TABLE (record_id, created_at DESC)")
     }
 
     override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
@@ -69,6 +72,14 @@ class ScanDatabase private constructor(context: Context, dbName: String) :
                         "FROM $tmp ORDER BY scanned_at DESC, _id DESC"
                 )
                 db.execSQL("DROP TABLE IF EXISTS $tmp")
+            }
+            if (oldVersion < 4) {
+                // v3 -> v4：新增 stock_changes 表，记录每次库存变动
+                db.execSQL(CREATE_TABLE_STOCK_CHANGES)
+                db.execSQL(
+                    "CREATE INDEX IF NOT EXISTS idx_${STOCK_CHANGES_TABLE}_record_id " +
+                        "ON $STOCK_CHANGES_TABLE (record_id, created_at DESC)"
+                )
             }
             db.execSQL(
                 "CREATE INDEX IF NOT EXISTS idx_${TABLE_NAME}_scanned_at " +
@@ -133,10 +144,14 @@ class ScanDatabase private constructor(context: Context, dbName: String) :
                 if (cursor.moveToNext()) cursor.getInt(0) else return null
             }
             val newHand = (current + delta).coerceAtLeast(0)
+            val actualDelta = newHand - current
             db.execSQL(
                 "UPDATE $TABLE_NAME SET on_hand = ? WHERE _id = ?",
                 arrayOf<Any?>(newHand.toLong(), id)
             )
+            if (actualDelta != 0) {
+                insertStockChange(db, id, actualDelta, newHand, "")
+            }
             db.setTransactionSuccessful()
         } finally {
             db.endTransaction()
@@ -146,11 +161,67 @@ class ScanDatabase private constructor(context: Context, dbName: String) :
 
     /** 直接把一条记录的余量设置为指定值，负数截断到 0。 */
     fun setOnHand(id: Long, value: Int): ScanRecord? {
-        writableDatabase.execSQL(
-            "UPDATE $TABLE_NAME SET on_hand = ? WHERE _id = ?",
-            arrayOf<Any?>(value.coerceAtLeast(0).toLong(), id)
-        )
+        val db = writableDatabase
+        db.beginTransaction()
+        try {
+            val current = db.rawQuery(
+                "SELECT on_hand FROM $TABLE_NAME WHERE _id = ?",
+                arrayOf(id.toString())
+            ).use { cursor ->
+                if (cursor.moveToNext()) cursor.getInt(0) else return null
+            }
+            val newValue = value.coerceAtLeast(0)
+            val actualDelta = newValue - current
+            db.execSQL(
+                "UPDATE $TABLE_NAME SET on_hand = ? WHERE _id = ?",
+                arrayOf<Any?>(newValue.toLong(), id)
+            )
+            if (actualDelta != 0) {
+                insertStockChange(db, id, actualDelta, newValue, "")
+            }
+            db.setTransactionSuccessful()
+        } finally {
+            db.endTransaction()
+        }
         return get(id)
+    }
+
+    /** 插入一条库存变动记录（内部使用，调用方需保证在事务内）。 */
+    private fun insertStockChange(
+        db: SQLiteDatabase,
+        recordId: Long,
+        delta: Int,
+        onHandAfter: Int,
+        note: String
+    ) {
+        db.execSQL(
+            "INSERT INTO $STOCK_CHANGES_TABLE (record_id, delta, on_hand_after, created_at, note) " +
+                "VALUES (?, ?, ?, ?, ?)",
+            arrayOf<Any?>(recordId, delta.toLong(), onHandAfter.toLong(), System.currentTimeMillis(), note)
+        )
+    }
+
+    /** 查询某条元件的库存变动记录（按时间倒序，最新在前）。 */
+    fun getStockChanges(recordId: Long): List<StockChange> {
+        val list = ArrayList<StockChange>()
+        readableDatabase.rawQuery(
+            "SELECT * FROM $STOCK_CHANGES_TABLE WHERE record_id = ? ORDER BY created_at DESC, _id DESC",
+            arrayOf(recordId.toString())
+        ).use { cursor ->
+            while (cursor.moveToNext()) {
+                list.add(
+                    StockChange(
+                        id = cursor.getLong(cursor.getColumnIndexOrThrow("_id")),
+                        recordId = cursor.getLong(cursor.getColumnIndexOrThrow("record_id")),
+                        delta = cursor.getInt(cursor.getColumnIndexOrThrow("delta")),
+                        onHandAfter = cursor.getInt(cursor.getColumnIndexOrThrow("on_hand_after")),
+                        createdAt = cursor.getLong(cursor.getColumnIndexOrThrow("created_at")),
+                        note = cursor.getString(cursor.getColumnIndexOrThrow("note")).orEmpty()
+                    )
+                )
+            }
+        }
+        return list
     }
 
     /** 更新一条记录的元件信息（on / pc / pm / qty），pdi 与余量保持不变。 */
@@ -205,23 +276,63 @@ class ScanDatabase private constructor(context: Context, dbName: String) :
         return records
     }
 
-    fun delete(id: Long): Boolean =
-        writableDatabase.delete(TABLE_NAME, "_id = ?", arrayOf(id.toString())) > 0
+    fun delete(id: Long): Boolean {
+        val db = writableDatabase
+        db.beginTransaction()
+        try {
+            val deleted = db.delete(TABLE_NAME, "_id = ?", arrayOf(id.toString())) > 0
+            if (deleted) {
+                db.delete(STOCK_CHANGES_TABLE, "record_id = ?", arrayOf(id.toString()))
+            }
+            db.setTransactionSuccessful()
+            return deleted
+        } finally {
+            db.endTransaction()
+        }
+    }
 
     /** 批量删除，返回实际删除的条数。 */
     fun delete(ids: Collection<Long>): Int {
         if (ids.isEmpty()) return 0
+        val db = writableDatabase
         val placeholders = ids.joinToString(",") { "?" }
-        return writableDatabase.delete(
-            TABLE_NAME,
-            "_id IN ($placeholders)",
-            ids.map { it.toString() }.toTypedArray()
-        )
+        val args = ids.map { it.toString() }.toTypedArray()
+        db.beginTransaction()
+        try {
+            val deleted = db.delete(TABLE_NAME, "_id IN ($placeholders)", args)
+            if (deleted > 0) {
+                db.delete(STOCK_CHANGES_TABLE, "record_id IN ($placeholders)", args)
+            }
+            db.setTransactionSuccessful()
+            return deleted
+        } finally {
+            db.endTransaction()
+        }
     }
 
     /** 删除所有余量为 0 的记录，返回实际删除的条数。 */
-    fun deleteEmptyOnHand(): Int =
-        writableDatabase.delete(TABLE_NAME, "on_hand <= 0", null)
+    fun deleteEmptyOnHand(): Int {
+        val db = writableDatabase
+        db.beginTransaction()
+        try {
+            // 先取被删记录的 id，用于级联清理 stock_changes
+            val ids = ArrayList<Long>()
+            db.rawQuery(
+                "SELECT _id FROM $TABLE_NAME WHERE on_hand <= 0", null
+            ).use { cursor ->
+                while (cursor.moveToNext()) ids.add(cursor.getLong(0))
+            }
+            val deleted = db.delete(TABLE_NAME, "on_hand <= 0", null)
+            if (deleted > 0) {
+                val placeholders = ids.joinToString(",") { "?" }
+                db.delete(STOCK_CHANGES_TABLE, "record_id IN ($placeholders)", ids.map { it.toString() }.toTypedArray())
+            }
+            db.setTransactionSuccessful()
+            return deleted
+        } finally {
+            db.endTransaction()
+        }
+    }
 
     /** 当前库存的记录总数。 */
     fun count(): Int =
@@ -265,9 +376,10 @@ class ScanDatabase private constructor(context: Context, dbName: String) :
     )
 
     companion object {
-        private const val DB_VERSION = 3
+        private const val DB_VERSION = 4
         private const val DB_NAME_PREFIX = "inventory_"
         private const val TABLE_NAME = "scan_records"
+        private const val STOCK_CHANGES_TABLE = "stock_changes"
 
         private val CREATE_TABLE_V2 = """
             CREATE TABLE $TABLE_NAME (
@@ -295,6 +407,19 @@ class ScanDatabase private constructor(context: Context, dbName: String) :
                 raw TEXT NOT NULL,
                 scanned_at INTEGER NOT NULL,
                 on_hand INTEGER NOT NULL
+            )
+        """.trimIndent()
+
+        // v4 起新增 stock_changes 表，记录每次库存变动的数量、时间与备注。
+        // note 字段预留：后续用于按备注分组查看整组元件变更记录。
+        private val CREATE_TABLE_STOCK_CHANGES = """
+            CREATE TABLE $STOCK_CHANGES_TABLE (
+                _id INTEGER PRIMARY KEY AUTOINCREMENT,
+                record_id INTEGER NOT NULL,
+                delta INTEGER NOT NULL,
+                on_hand_after INTEGER NOT NULL,
+                created_at INTEGER NOT NULL,
+                note TEXT NOT NULL DEFAULT ''
             )
         """.trimIndent()
 

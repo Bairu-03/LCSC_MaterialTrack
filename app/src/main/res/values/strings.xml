@@ -26,6 +26,7 @@
     <string name="records_title_count">库存（%1$d）</string>
     <string name="records_empty">还没有库存</string>
     <string name="record_meta">入库数量 %1$d · 余量 %2$d · PDI %3$s</string>
+    <string name="stock_on_hand_snippet">余量 %1$d</string>
     <string name="back">返回</string>
     <string name="delete">删除</string>
     <string name="cancel">取消</string>
@@ -92,6 +93,10 @@
     <string name="adjust_negative">减少的数量不能超过当前余量（%1$d）</string>
     <string name="adjust_toast">库存已更新：%1$s 余量 %2$d</string>
     <string name="adjust_current_hand">当前余量：%1$d</string>
+    <string name="stock_history_title">库存变动记录</string>
+    <string name="stock_history_empty">暂无变动记录</string>
+    <string name="stock_note_placeholder">备注（预留）</string>
+    <string name="stock_history_content_desc">查看库存变动记录</string>
 
     <string name="share_off">局域网共享：关（点击开启）</string>
     <string name="share_unavailable">未连接 Wi-Fi，无法开启共享</string>
