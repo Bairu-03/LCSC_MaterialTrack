@@ -127,7 +127,7 @@ object ScanHttpServer {
 
         when (path) {
             "/" -> {
-                val records = ScanDatabase.current(context).getAll()
+                val records = loadSortedRecords(context)
                 writeResponse(
                     output, "200 OK", "text/html; charset=utf-8",
                     buildHtml(records).toByteArray(StandardCharsets.UTF_8)
@@ -135,7 +135,7 @@ object ScanHttpServer {
             }
 
             "/records.csv" -> {
-                val records = ScanDatabase.current(context).getAll()
+                val records = loadSortedRecords(context)
                 writeResponse(
                     output, "200 OK", "text/csv; charset=utf-8",
                     buildCsv(records).toByteArray(StandardCharsets.UTF_8),
@@ -144,7 +144,7 @@ object ScanHttpServer {
             }
 
             "/records.json" -> {
-                val records = ScanDatabase.current(context).getAll()
+                val records = loadSortedRecords(context)
                 writeResponse(
                     output, "200 OK", "application/json; charset=utf-8",
                     buildJson(records).toByteArray(StandardCharsets.UTF_8),
@@ -205,6 +205,13 @@ object ScanHttpServer {
         val stamp = fileStampFormat.format(Date())
         return "Content-Disposition: attachment; filename=\"records_$stamp.$ext\"\r\n"
     }
+
+    /**
+     * 读取全部记录并按库存页相同的元件规则排序（电阻 → 电容 → 电感 → 其他）。
+     * 页面、CSV、JSON 三个出口共用同一顺序。
+     */
+    private fun loadSortedRecords(context: Context): List<ScanRecord> =
+        ComponentSorter.sort(ScanDatabase.current(context).getAll())
 
     private fun buildHtml(records: List<ScanRecord>): String {
         val sb = StringBuilder(4096)
