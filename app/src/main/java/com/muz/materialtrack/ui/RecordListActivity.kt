@@ -16,6 +16,7 @@ import androidx.core.view.WindowInsetsCompat
 import androidx.core.widget.doAfterTextChanged
 import androidx.recyclerview.widget.LinearLayoutManager
 import com.muz.materialtrack.R
+import com.muz.materialtrack.data.ComponentSorter
 import com.muz.materialtrack.data.ScanDatabase
 import com.muz.materialtrack.data.ScanHttpServer
 import com.muz.materialtrack.data.ScanRecord
@@ -142,7 +143,9 @@ class RecordListActivity : AppCompatActivity() {
         ScanDatabase.ioExecutor.execute {
             val records = try {
                 val db = ScanDatabase.current(this)
-                if (query.isEmpty()) db.getAll() else db.search(query)
+                val loaded = if (query.isEmpty()) db.getAll() else db.search(query)
+                // 库存页统一按元件类别排序：电阻 → 电容 → 电感 → 其他
+                ComponentSorter.sort(loaded)
             } catch (e: Exception) {
                 Log.e(TAG, "读取扫码记录失败", e)
                 emptyList()
