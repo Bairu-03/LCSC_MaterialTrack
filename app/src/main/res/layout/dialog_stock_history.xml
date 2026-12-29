@@ -63,20 +63,4 @@
         android:textColor="?attr/colorOnSurfaceVariant"
         android:textSize="13sp"
         android:visibility="gone" />
-
-    <!-- 备注条目：预留，后续用于按备注分组查看整组元件变更记录 -->
-    <TextView
-        android:id="@+id/noteEntry"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:layout_marginTop="8dp"
-        android:background="?attr/selectableItemBackground"
-        android:paddingStart="4dp"
-        android:paddingTop="8dp"
-        android:paddingEnd="4dp"
-        android:paddingBottom="8dp"
-        android:text="@string/stock_note_placeholder"
-        android:textColor="?attr/colorOnSurfaceVariant"
-        android:textSize="13sp"
-        android:visibility="gone" />
 </LinearLayout>

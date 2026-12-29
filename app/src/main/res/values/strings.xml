@@ -95,8 +95,23 @@
     <string name="adjust_current_hand">当前余量：%1$d</string>
     <string name="stock_history_title">库存变动记录</string>
     <string name="stock_history_empty">暂无变动记录</string>
-    <string name="stock_note_placeholder">备注（预留）</string>
+    <string name="stock_note_label">备注（留空不打标签）</string>
+    <string name="stock_note_hint">例如：焊接批次 / 项目名</string>
     <string name="stock_history_content_desc">查看库存变动记录</string>
+    <string name="batch_title">焊接批次</string>
+    <string name="batch_empty">还没有带备注的库存变动记录\n在库存变动弹窗中填写备注后，这里会按备注名聚合</string>
+    <string name="batch_meta">元件 %1$d 种 · 变动 %2$d 次 · 净变化 %3$+d</string>
+    <string name="batch_detail_title">批次详情：%1$s</string>
+    <string name="batch_detail_empty">该批次下没有变动记录</string>
+    <string name="batch_delete_one">确定删除批次「%1$s」及其全部变动记录？相关元件的余量会相应回滚。</string>
+    <string name="batch_delete_many">确定删除选中的 %1$d 个批次？相关元件的余量会相应回滚。</string>
+    <string name="batch_deleted">已删除 %1$d 个批次</string>
+    <string name="change_delta_title">修改变动数量</string>
+    <string name="change_delta_hint">正数增加，负数减少</string>
+    <string name="change_delta_invalid">请输入非 0 的整数</string>
+    <string name="change_delta_updated">变动数量已更新</string>
+    <string name="change_delete_confirm">确定删除这条变动记录？相关元件的余量会相应回滚。</string>
+    <string name="change_deleted">已删除该变动记录</string>
 
     <string name="share_off">局域网共享：关（点击开启）</string>
     <string name="share_unavailable">未连接 Wi-Fi，无法开启共享</string>

@@ -59,6 +59,9 @@ class RecordListActivity : AppCompatActivity() {
         }
 
         binding.backButton.setOnClickListener { finish() }
+        binding.batchButton.setOnClickListener {
+            startActivity(android.content.Intent(this, WeldBatchActivity::class.java))
+        }
         adapter = RecordAdapter(
             onModify = { record -> showModifyMenu(record) },
             onDelete = { record -> confirmDelete(record) },
@@ -340,13 +343,13 @@ class RecordListActivity : AppCompatActivity() {
         StockAdjustDialog(
             context = this,
             record = record,
-            onConfirm = { mode: StockAdjustDialog.AdjustMode, amount: Int ->
+            onConfirm = { mode: StockAdjustDialog.AdjustMode, amount: Int, note: String ->
                 ScanDatabase.ioExecutor.execute {
                     val db = ScanDatabase.current(this)
                     val updated = when (mode) {
-                        StockAdjustDialog.AdjustMode.SET -> db.setOnHand(record.id, amount)
-                        StockAdjustDialog.AdjustMode.ADD -> db.adjustOnHand(record.id, amount)
-                        StockAdjustDialog.AdjustMode.REDUCE -> db.adjustOnHand(record.id, -amount)
+                        StockAdjustDialog.AdjustMode.SET -> db.setOnHand(record.id, amount, note)
+                        StockAdjustDialog.AdjustMode.ADD -> db.adjustOnHand(record.id, amount, note)
+                        StockAdjustDialog.AdjustMode.REDUCE -> db.adjustOnHand(record.id, -amount, note)
                     }
                     runOnUiThread {
                         if (updated != null) {
@@ -364,8 +367,9 @@ class RecordListActivity : AppCompatActivity() {
     }
 
     /**
-     * 点击余量区域后打开库存变动记录弹窗。
-     * 头部：大字元件名、小字C编码、当前余量；列表：每次变动数量和时间；底部：备注条目（预留）。
+     * 点击余量区域后打开库存变动记录弹窗（纯展示）。
+     * 头部：大字元件名、小字C编码、当前余量；列表：每次变动数量和时间。
+     * 备注已在库存变动弹窗（dialog_stock_adjust）中输入，每次变动各自记录。
      */
     private fun showStockHistoryDialog(record: ScanRecord) {
         val form = DialogStockHistoryBinding.inflate(layoutInflater)

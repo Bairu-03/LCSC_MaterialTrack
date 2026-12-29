@@ -16,13 +16,16 @@ import java.util.concurrent.Executors
  *   v1 ：mc/cc/hp 列 + on_hand 缺失
  *   v2 ：删除 mc/cc/hp 列，新增 on_hand 列，新记录的 on_hand == qty
  *   v3 ：去重键由 raw 改为 pdi（pdi 唯一，raw 仅保存原文不再唯一）
- *   v4 ：新增 stock_changes 表，记录每次库存变动的数量、时间与备注（备注字段预留）
+ *   v4 ：新增 stock_changes 表，记录每次库存变动的数量、时间与备注
+ *   v5 ：scan_records 新增 note 列（早期误加，现保留未使用；实际备注在 stock_changes.note）
  */
 class ScanDatabase private constructor(context: Context, dbName: String) :
     SQLiteOpenHelper(context.applicationContext, dbName, null, DB_VERSION) {
 
     override fun onCreate(db: SQLiteDatabase) {
         db.execSQL(CREATE_TABLE_V3)
+        // v5：保留 scan_records.note 列以对齐历史 schema（实际备注在 stock_changes.note）
+        db.execSQL("ALTER TABLE $TABLE_NAME ADD COLUMN note TEXT NOT NULL DEFAULT ''")
         db.execSQL("CREATE INDEX idx_${TABLE_NAME}_scanned_at ON $TABLE_NAME (scanned_at DESC)")
         db.execSQL(CREATE_TABLE_STOCK_CHANGES)
         db.execSQL("CREATE INDEX idx_${STOCK_CHANGES_TABLE}_record_id ON $STOCK_CHANGES_TABLE (record_id, created_at DESC)")
@@ -81,6 +84,10 @@ class ScanDatabase private constructor(context: Context, dbName: String) :
                         "ON $STOCK_CHANGES_TABLE (record_id, created_at DESC)"
                 )
             }
+            if (oldVersion < 5) {
+                // v4 -> v5：scan_records 新增 note 列（早期误加，保留未使用）
+                db.execSQL("ALTER TABLE $TABLE_NAME ADD COLUMN note TEXT NOT NULL DEFAULT ''")
+            }
             db.execSQL(
                 "CREATE INDEX IF NOT EXISTS idx_${TABLE_NAME}_scanned_at " +
                     "ON $TABLE_NAME (scanned_at DESC)"
@@ -132,8 +139,8 @@ class ScanDatabase private constructor(context: Context, dbName: String) :
         return null
     }
 
-    /** 调整一条记录的余量。delta 可正可负，结果会被截断到 0。 */
-    fun adjustOnHand(id: Long, delta: Int): ScanRecord? {
+    /** 调整一条记录的余量。delta 可正可负，结果会被截断到 0。[note] 为本次变动的备注（可空）。 */
+    fun adjustOnHand(id: Long, delta: Int, note: String = ""): ScanRecord? {
         val db = writableDatabase
         db.beginTransaction()
         try {
@@ -150,7 +157,7 @@ class ScanDatabase private constructor(context: Context, dbName: String) :
                 arrayOf<Any?>(newHand.toLong(), id)
             )
             if (actualDelta != 0) {
-                insertStockChange(db, id, actualDelta, newHand, "")
+                insertStockChange(db, id, actualDelta, newHand, note)
             }
             db.setTransactionSuccessful()
         } finally {
@@ -159,8 +166,8 @@ class ScanDatabase private constructor(context: Context, dbName: String) :
         return get(id)
     }
 
-    /** 直接把一条记录的余量设置为指定值，负数截断到 0。 */
-    fun setOnHand(id: Long, value: Int): ScanRecord? {
+    /** 直接把一条记录的余量设置为指定值，负数截断到 0。[note] 为本次变动的备注（可空）。 */
+    fun setOnHand(id: Long, value: Int, note: String = ""): ScanRecord? {
         val db = writableDatabase
         db.beginTransaction()
         try {
@@ -177,7 +184,7 @@ class ScanDatabase private constructor(context: Context, dbName: String) :
                 arrayOf<Any?>(newValue.toLong(), id)
             )
             if (actualDelta != 0) {
-                insertStockChange(db, id, actualDelta, newValue, "")
+                insertStockChange(db, id, actualDelta, newValue, note)
             }
             db.setTransactionSuccessful()
         } finally {
@@ -222,6 +229,195 @@ class ScanDatabase private constructor(context: Context, dbName: String) :
             }
         }
         return list
+    }
+
+    /**
+     * 按备注分组的库存变动汇总。
+     * 用于"焊接批次"页面：把同一备注名下的所有变动聚合起来。
+     * 返回行：备注名、变动总数量（带符号）、涉及元件种类数、变动次数、最早/最晚时间。
+     */
+    data class NoteGroupSummary(
+        val note: String,
+        val totalDelta: Int,
+        val partCount: Int,
+        val changeCount: Int,
+        val firstTime: Long,
+        val lastTime: Long
+    )
+
+    /** 返回所有非空备注的分组汇总（按最新变动时间倒序）。 */
+    fun getNoteGroupSummaries(): List<NoteGroupSummary> {
+        val list = ArrayList<NoteGroupSummary>()
+        readableDatabase.rawQuery(
+            "SELECT note, SUM(delta) AS total_delta, " +
+                "COUNT(DISTINCT record_id) AS part_count, COUNT(*) AS change_count, " +
+                "MIN(created_at) AS first_time, MAX(created_at) AS last_time " +
+                "FROM $STOCK_CHANGES_TABLE " +
+                "WHERE note IS NOT NULL AND note != '' " +
+                "GROUP BY note " +
+                "ORDER BY last_time DESC",
+            null
+        ).use { cursor ->
+            while (cursor.moveToNext()) {
+                list.add(
+                    NoteGroupSummary(
+                        note = cursor.getString(cursor.getColumnIndexOrThrow("note")).orEmpty(),
+                        totalDelta = cursor.getInt(cursor.getColumnIndexOrThrow("total_delta")),
+                        partCount = cursor.getInt(cursor.getColumnIndexOrThrow("part_count")),
+                        changeCount = cursor.getInt(cursor.getColumnIndexOrThrow("change_count")),
+                        firstTime = cursor.getLong(cursor.getColumnIndexOrThrow("first_time")),
+                        lastTime = cursor.getLong(cursor.getColumnIndexOrThrow("last_time"))
+                    )
+                )
+            }
+        }
+        return list
+    }
+
+    /** 查询某个备注下的所有变动记录（联表取出元件名/C编码），按时间倒序。 */
+    fun getStockChangesByNote(note: String): List<StockChangeWithPart> {
+        val list = ArrayList<StockChangeWithPart>()
+        readableDatabase.rawQuery(
+            "SELECT sc._id, sc.record_id, sc.delta, sc.on_hand_after, sc.created_at, sc.note, " +
+                "r.pm, r.pc, r.pdi " +
+                "FROM $STOCK_CHANGES_TABLE sc " +
+                "JOIN $TABLE_NAME r ON r._id = sc.record_id " +
+                "WHERE sc.note = ? " +
+                "ORDER BY sc.created_at DESC, sc._id DESC",
+            arrayOf(note)
+        ).use { cursor ->
+            while (cursor.moveToNext()) {
+                list.add(
+                    StockChangeWithPart(
+                        changeId = cursor.getLong(cursor.getColumnIndexOrThrow("sc._id")),
+                        recordId = cursor.getLong(cursor.getColumnIndexOrThrow("sc.record_id")),
+                        delta = cursor.getInt(cursor.getColumnIndexOrThrow("sc.delta")),
+                        onHandAfter = cursor.getInt(cursor.getColumnIndexOrThrow("sc.on_hand_after")),
+                        createdAt = cursor.getLong(cursor.getColumnIndexOrThrow("sc.created_at")),
+                        note = cursor.getString(cursor.getColumnIndexOrThrow("sc.note")).orEmpty(),
+                        pm = cursor.getString(cursor.getColumnIndexOrThrow("r.pm")).orEmpty(),
+                        pc = cursor.getString(cursor.getColumnIndexOrThrow("r.pc")).orEmpty(),
+                        pdi = cursor.getString(cursor.getColumnIndexOrThrow("r.pdi")).orEmpty()
+                    )
+                )
+            }
+        }
+        return list
+    }
+
+    /** 带元件信息的变动记录（焊接批次详情用）。 */
+    data class StockChangeWithPart(
+        val changeId: Long,
+        val recordId: Long,
+        val delta: Int,
+        val onHandAfter: Int,
+        val createdAt: Long,
+        val note: String,
+        val pm: String,
+        val pc: String,
+        val pdi: String
+    )
+
+    /**
+     * 删除指定备注（焊接批次）下的全部变动记录，并按变动量回滚相关元件的余量。
+     * @return 实际删除的变动条数。
+     */
+    fun deleteStockChangesByNotes(notes: Collection<String>): Int {
+        if (notes.isEmpty()) return 0
+        val db = writableDatabase
+        val placeholders = notes.joinToString(",") { "?" }
+        val args = notes.toTypedArray()
+        db.beginTransaction()
+        try {
+            // 先按元件汇总被删除的变动量，用于回滚余量
+            val rollback = HashMap<Long, Int>()
+            db.rawQuery(
+                "SELECT record_id, SUM(delta) FROM $STOCK_CHANGES_TABLE " +
+                    "WHERE note IN ($placeholders) GROUP BY record_id",
+                args
+            ).use { cursor ->
+                while (cursor.moveToNext()) {
+                    rollback[cursor.getLong(0)] = cursor.getInt(1)
+                }
+            }
+            val deleted = db.delete(STOCK_CHANGES_TABLE, "note IN ($placeholders)", args)
+            rollback.forEach { (recordId, delta) ->
+                db.execSQL(
+                    "UPDATE $TABLE_NAME SET on_hand = MAX(0, on_hand - ?) WHERE _id = ?",
+                    arrayOf<Any?>(delta.toLong(), recordId)
+                )
+            }
+            db.setTransactionSuccessful()
+            return deleted
+        } finally {
+            db.endTransaction()
+        }
+    }
+
+    /** 删除单条变动记录，并按变动量回滚该元件的余量。 */
+    fun deleteStockChange(changeId: Long): Boolean {
+        val db = writableDatabase
+        db.beginTransaction()
+        try {
+            var recordId = -1L
+            var delta = 0
+            db.rawQuery(
+                "SELECT record_id, delta FROM $STOCK_CHANGES_TABLE WHERE _id = ?",
+                arrayOf(changeId.toString())
+            ).use { cursor ->
+                if (cursor.moveToNext()) {
+                    recordId = cursor.getLong(0)
+                    delta = cursor.getInt(1)
+                }
+            }
+            if (recordId < 0) return false
+            val deleted =
+                db.delete(STOCK_CHANGES_TABLE, "_id = ?", arrayOf(changeId.toString())) > 0
+            if (deleted) {
+                db.execSQL(
+                    "UPDATE $TABLE_NAME SET on_hand = MAX(0, on_hand - ?) WHERE _id = ?",
+                    arrayOf<Any?>(delta.toLong(), recordId)
+                )
+            }
+            db.setTransactionSuccessful()
+            return deleted
+        } finally {
+            db.endTransaction()
+        }
+    }
+
+    /** 修改一条变动记录的数量，并同步调整元件的当前余量与变动后余量快照。 */
+    fun updateStockChangeDelta(changeId: Long, newDelta: Int): Boolean {
+        val db = writableDatabase
+        db.beginTransaction()
+        try {
+            var recordId = -1L
+            var oldDelta = 0
+            db.rawQuery(
+                "SELECT record_id, delta FROM $STOCK_CHANGES_TABLE WHERE _id = ?",
+                arrayOf(changeId.toString())
+            ).use { cursor ->
+                if (cursor.moveToNext()) {
+                    recordId = cursor.getLong(0)
+                    oldDelta = cursor.getInt(1)
+                }
+            }
+            if (recordId < 0) return false
+            val diff = newDelta - oldDelta
+            db.execSQL(
+                "UPDATE $STOCK_CHANGES_TABLE " +
+                    "SET delta = ?, on_hand_after = MAX(0, on_hand_after + ?) WHERE _id = ?",
+                arrayOf<Any?>(newDelta.toLong(), diff.toLong(), changeId)
+            )
+            db.execSQL(
+                "UPDATE $TABLE_NAME SET on_hand = MAX(0, on_hand + ?) WHERE _id = ?",
+                arrayOf<Any?>(diff.toLong(), recordId)
+            )
+            db.setTransactionSuccessful()
+            return true
+        } finally {
+            db.endTransaction()
+        }
     }
 
     /** 更新一条记录的元件信息（on / pc / pm / qty），pdi 与余量保持不变。 */
@@ -376,7 +572,7 @@ class ScanDatabase private constructor(context: Context, dbName: String) :
     )
 
     companion object {
-        private const val DB_VERSION = 4
+        private const val DB_VERSION = 5
         private const val DB_NAME_PREFIX = "inventory_"
         private const val TABLE_NAME = "scan_records"
         private const val STOCK_CHANGES_TABLE = "stock_changes"

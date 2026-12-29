@@ -627,13 +627,13 @@ class MainActivity : AppCompatActivity() {
         StockAdjustDialog(
             context = this,
             record = record,
-            onConfirm = { mode, amount ->
+            onConfirm = { mode, amount, note ->
                 ScanDatabase.ioExecutor.execute {
                     val db = ScanDatabase.current(this)
                     val updated = when (mode) {
-                        StockAdjustDialog.AdjustMode.SET -> db.setOnHand(record.id, amount)
-                        StockAdjustDialog.AdjustMode.ADD -> db.adjustOnHand(record.id, amount)
-                        StockAdjustDialog.AdjustMode.REDUCE -> db.adjustOnHand(record.id, -amount)
+                        StockAdjustDialog.AdjustMode.SET -> db.setOnHand(record.id, amount, note)
+                        StockAdjustDialog.AdjustMode.ADD -> db.adjustOnHand(record.id, amount, note)
+                        StockAdjustDialog.AdjustMode.REDUCE -> db.adjustOnHand(record.id, -amount, note)
                     }
                     runOnUiThread {
                         if (updated != null) {
